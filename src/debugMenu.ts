@@ -1,5 +1,5 @@
 // This module set's up a basic debug ui using lil-gui. It is not required for the application to run, but it is useful for debugging and testing.
-import { GUI } from 'three/addons/libs/lil-gui.module.min.js';
+import { GUI } from "three/addons/libs/lil-gui.module.min.js";
 
 /** This class sets up a basic debug ui using lil-gui, which is included with three.js. */
 export default class DebugMenu extends GUI {
@@ -9,7 +9,7 @@ export default class DebugMenu extends GUI {
     chunkBoundaries: false,
     pointCloud: false,
     // Sliders
-    renderDistance: 5,
+    renderDistance: 6,
     isolevel: 0,
     // Editing
     hitSphere: false,
@@ -20,14 +20,14 @@ export default class DebugMenu extends GUI {
   constructor() {
     super();
     // Toggles
-    this.add(this.state, 'chunkBoundaries');
-    this.add(this.state, 'pointCloud');
+    this.add(this.state, "chunkBoundaries");
+    this.add(this.state, "pointCloud");
     // Sliders
-    this.add(this.state, 'renderDistance', 1, 15, 1);
-    this.add(this.state, 'isolevel');
+    this.add(this.state, "renderDistance", 1, 15, 1);
+    this.add(this.state, "isolevel");
     // Editing
-    this.add(this.state, 'hitSphere');
-    this.add(this.state, 'editRadius', 1, 5, 0.1);
+    this.add(this.state, "hitSphere");
+    this.add(this.state, "editRadius", 1, 5, 0.1);
   }
 
   /** Whether the chunk boundaries are enabled. */

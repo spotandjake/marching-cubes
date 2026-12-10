@@ -6,18 +6,23 @@ import Chunk from "./chunk.ts";
 import worldVertexShader from "./shaders/world.vert?raw";
 import worldFragmentShader from "./shaders/world.frag?raw";
 
-const worldMaterial = new THREE.ShaderMaterial({
-  uniforms: {
-    soilColor: { value: new THREE.Color("#654321") },
-    grassColor: { value: new THREE.Color("#4f8a3c") },
-    rockColor: { value: new THREE.Color("#77766b") },
-    peakColor: { value: new THREE.Color("#d8d2bd") },
-  },
-  vertexShader: worldVertexShader,
-  fragmentShader: worldFragmentShader,
-});
-
-// TODO: Documentation
+// We use a custom shader material for the world to allow more control over the rendering of the terrain, including the ability to apply different colors based on height and to apply fog effects.
+const worldMaterial = (terrainHeight: number) =>
+  new THREE.ShaderMaterial({
+    uniforms: THREE.UniformsUtils.merge([
+      THREE.UniformsLib.fog,
+      {
+        soilColor: { value: new THREE.Color("#654321") },
+        grassColor: { value: new THREE.Color("#4f8a3c") },
+        rockColor: { value: new THREE.Color("#77766b") },
+        peakColor: { value: new THREE.Color("#858585") },
+        terrainHeight: { value: terrainHeight },
+      },
+    ]),
+    fog: true,
+    vertexShader: worldVertexShader,
+    fragmentShader: worldFragmentShader,
+  });
 
 /** An internal key for a chunk in the world. */
 type ChunkKey = string;
@@ -39,9 +44,16 @@ export default class World extends THREE.Object3D {
   private playerChunkPosition: Vector3;
   /** Indicates if the world has been modified and needs to be updated. */
   private worldDirty: boolean = false;
+  /** The material used to render the world's terrain. */
+  private worldMaterial: THREE.ShaderMaterial;
   /** The chunks surrounding the player. */
   private surroundingChunks: Map<ChunkKey, Chunk> = new Map();
-  // TODO: Add an edit map
+  /**
+   * Edit map for the world. 
+   * 
+   * NOTE: This is insanely inefficient and it would be best if it were replaced with a more efficient data structure.
+   */
+  private editMap: Map<ChunkKey, { x: number; y: number; z: number, density: number }[]> = new Map();
   /** Debug: Weather to render chunk boundaries. */
   private DebugRenderChunkBoundaries: boolean = false;
   /** Debug: Whether to render the point cloud. */
@@ -55,17 +67,14 @@ export default class World extends THREE.Object3D {
    * @param chunkSize The size of each chunk in the world.
    * @param terrainHeight The height of the terrain in points.
    */
-  constructor(
-    chunkSize: number,
-    terrainHeight: number
-  ) {
+  constructor(chunkSize: number, terrainHeight: number) {
     super();
     this.chunkSize = chunkSize;
     this.terrainHeight = terrainHeight;
 
     // Create our noise generator for terrain generation.
     this.noiseGenerator = createNoise3D(); // We use a basic simplex 3d noise generator for terrain generation.
-
+    this.worldMaterial = worldMaterial(terrainHeight);
     this.playerChunkPosition = new Vector3(0, 0, 0);
     this.worldDirty = true;
   }
@@ -126,10 +135,17 @@ export default class World extends THREE.Object3D {
             chunkWorldCoords,
             this.chunkSize,
             this.DebugIsolevel,
-            worldMaterial,
+            this.worldMaterial,
           );
           // Generate the initial terrain for the chunk
           chunk.generateInitialTerrain(this.noiseGenerator, this.terrainHeight);
+          // Apply any edits that have been made to the chunk
+          const edits = this.editMap.get(key);
+          if (edits) {
+            for (const edit of edits) {
+              chunk.editDensity(edit.x, edit.y, edit.z, edit.density);
+            }
+          }
           // Add the chunk to the surroundingChunks map and add to the world
           this.surroundingChunks.set(key, chunk);
           this.add(chunk);
@@ -197,13 +213,20 @@ export default class World extends THREE.Object3D {
   // Edit API - Public
   /**
    * Edits the world by adding or removing geometry around the specified position.
-   * 
+   *
    * @param position The world position to edit.
    * @param add `true` if we are adding material, `false` if we are removing material.
    * @param radius The radius around the position to edit.
    */
   public editWorld(position: Vector3, add: boolean, radius: number): void {
-    // NOTE: This is a bit messy, but handling cross chunk edit's is a bit tricky, and I was short on time so I implemented the first thing that works.
+    /*
+     * This function is a lot messier then I would like however editing the world is a very complex operation.
+     *
+     * In theory making an edit is as simple as casting a ray, determining the center of the edit operation and then
+     * iterating over all the points within the edit radius and modifying the density.
+     * 
+     * However because the world is broken into chunks it means that these edits can take place across multiple chunks and we need to determine which chunk contains the point we are editing and then convert the world coordinates to local chunk coordinates.
+     */
     // Determine the center of the edit operation and the bounds of the edit area.
     const center = new Vector3(
       Math.round(position.x),
@@ -233,13 +256,27 @@ export default class World extends THREE.Object3D {
           if (dx * dx + dy * dy + dz * dz > radiusSquared) continue;
 
           // Determine which chunks contain the current point and edit the density of those chunks
-          const containingChunks: Array<{ chunk: Chunk; localX: number; localY: number; localZ: number }> = [];
+          const containingChunks: Array<{
+            key: ChunkKey;
+            chunk: Chunk;
+            localX: number;
+            localY: number;
+            localZ: number;
+          }> = [];
           const firstChunkX = Math.floor(worldX / this.chunkSize);
           const firstChunkY = Math.floor(worldY / this.chunkSize);
           const firstChunkZ = Math.floor(worldZ / this.chunkSize);
           for (let chunkX = firstChunkX - 1; chunkX <= firstChunkX; chunkX++) {
-            for (let chunkY = firstChunkY - 1; chunkY <= firstChunkY; chunkY++) {
-              for (let chunkZ = firstChunkZ - 1; chunkZ <= firstChunkZ; chunkZ++) {
+            for (
+              let chunkY = firstChunkY - 1;
+              chunkY <= firstChunkY;
+              chunkY++
+            ) {
+              for (
+                let chunkZ = firstChunkZ - 1;
+                chunkZ <= firstChunkZ;
+                chunkZ++
+              ) {
                 const key = `${chunkX},${chunkY},${chunkZ}`;
                 const chunk = this.surroundingChunks.get(key);
                 if (!chunk) continue;
@@ -247,11 +284,14 @@ export default class World extends THREE.Object3D {
                 const localY = worldY - chunk.position.y;
                 const localZ = worldZ - chunk.position.z;
                 if (
-                  localX >= 0 && localX <= this.chunkSize &&
-                  localY >= 0 && localY <= this.chunkSize &&
-                  localZ >= 0 && localZ <= this.chunkSize
+                  localX >= 0 &&
+                  localX <= this.chunkSize &&
+                  localY >= 0 &&
+                  localY <= this.chunkSize &&
+                  localZ >= 0 &&
+                  localZ <= this.chunkSize
                 ) {
-                  containingChunks.push({ chunk, localX, localY, localZ });
+                  containingChunks.push({ key, chunk, localX, localY, localZ });
                 }
               }
             }
@@ -261,11 +301,9 @@ export default class World extends THREE.Object3D {
           // If we have chunks that contain the current point, then we need to edit the density of those chunks. We will use the first chunk's density as the base density and add or subtract from it based on whether we are adding or removing material.
           const first = containingChunks[0];
           const densityChange = add ? 1 : -1;
-          const editedDensity = first.chunk.getDensity(
-            first.localX,
-            first.localY,
-            first.localZ,
-          ) + densityChange;
+          const editedDensity =
+            first.chunk.getDensity(first.localX, first.localY, first.localZ) +
+            densityChange;
           for (const entry of containingChunks) {
             entry.chunk.editDensity(
               entry.localX,
@@ -273,6 +311,16 @@ export default class World extends THREE.Object3D {
               entry.localZ,
               editedDensity,
             );
+            // TODO: This is awful
+            this.editMap.set(entry.key, [
+              ...(this.editMap.get(entry.key) ?? []),
+              {
+                x: entry.localX,
+                y: entry.localY,
+                z: entry.localZ,
+                density: editedDensity,
+              },
+            ]);
           }
         }
       }

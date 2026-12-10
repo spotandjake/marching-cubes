@@ -21,9 +21,18 @@ const statsMenu = new Stats();
 statsMenu.showPanel(0); // 0: fps, 1: ms, 2: mb
 app.appendChild(statsMenu.dom);
 const debugMenu = new DebugMenu();
+const chunkSize = 16;
+const initialRenderDistance = debugMenu.getRenderDistance();
 
 // Initialize our scene
 const scene = new THREE.Scene();
+const skyColor = new THREE.Color("#7894a3");
+scene.background = skyColor;
+scene.fog = new THREE.Fog(
+  skyColor,
+  initialRenderDistance * chunkSize * 0.75,
+  initialRenderDistance * chunkSize,
+);
 
 // Initialize the camera and controls
 const camera = new THREE.PerspectiveCamera(
@@ -34,7 +43,7 @@ const camera = new THREE.PerspectiveCamera(
 );
 camera.position.set(75, 20, 70);
 camera.lookAt(75, 10, 30);
-const controls = new FirstPersonController(camera, renderer.domElement, 5);
+const controls = new FirstPersonController(camera, renderer.domElement, 15);
 
 // Initialize the world
 scene.add(new THREE.HemisphereLight(0xe8f1ff, 0x4a4034, 1.5)); // Add a hemisphere light to the scene
@@ -42,7 +51,8 @@ const sun = new THREE.DirectionalLight(0xfff1d6, 2.5); // Add a directional ligh
 sun.position.set(-30, 60, 35);
 scene.add(sun);
 
-const world = new World(16, 16);
+const terrainHeight = 16;
+const world = new World(chunkSize, terrainHeight);
 scene.add(world);
 
 // Create some debug items
@@ -68,14 +78,20 @@ const animate = (time: number) => {
   // Update the debug menu
   world.shouldDebugRenderChunkBoundaries(debugMenu.getChunkBoundariesEnabled());
   world.shouldDebugRenderPointCloud(debugMenu.getPointCloudEnabled());
-  world.setDebugRenderDistance(debugMenu.getRenderDistance());
+  const renderDistance = debugMenu.getRenderDistance();
+  world.setDebugRenderDistance(renderDistance);
+  const fog = scene.fog;
+  if (fog instanceof THREE.Fog) {
+    fog.near = renderDistance * chunkSize * 0.75;
+    fog.far = renderDistance * chunkSize;
+  }
   world.setDebugIsolevel(debugMenu.getIsolevel());
 
   // Render the scene
   renderer.render(scene, camera);
 
   statsMenu.end();
-}
+};
 renderer.setAnimationLoop(animate);
 
 // Hooks for world editing events
