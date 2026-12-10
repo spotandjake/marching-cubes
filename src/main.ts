@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { FirstPersonControls } from "./fpsControls.ts";
 
 import { World } from "./world.ts";
 
@@ -20,12 +20,13 @@ const camera = new THREE.PerspectiveCamera(
   1000,
 );
 camera.position.set(75, 75, 100);
-
-// Setup OrbitControls
-const controls = new OrbitControls(camera, renderer.domElement);
-controls.enableDamping = true; // Adds smooth inertia to camera movements
-controls.dampingFactor = 0.05;
-controls.target.set(24, 24, 24);
+camera.position.set(75, 20, 70);
+camera.lookAt(75, 10, 30);
+const controls = new FirstPersonControls(
+  camera,
+  renderer.domElement,
+  5
+);
 
 // Lights
 scene.add(new THREE.HemisphereLight(0xe8f1ff, 0x4a4034, 1.5));
@@ -35,7 +36,7 @@ sun.position.set(-30, 60, 35);
 scene.add(sun);
 
 // Fill our scene
-const world = new World(32, 32, 4);
+const world = new World(16, 16, 5);
 
 const material = new THREE.ShaderMaterial({
   uniforms: {
@@ -100,9 +101,11 @@ scene.add(worldObject);
 
 // Animation loop
 let playerPosition = new THREE.Vector3(0, 0, 0);
+const clock = new THREE.Timer();
 const animate = (time: number) => {
   // Update the camera controller
-  controls.update();
+  clock.update(time);
+  controls.update(clock.getDelta());
 
   // Update the world
   world.setPlayerPosition(camera.getWorldPosition(playerPosition));
@@ -118,6 +121,7 @@ const animate = (time: number) => {
   for (const mesh of worldObject.children) {
     if (!meshes.includes(mesh as THREE.Mesh)) {
       worldObject.remove(mesh);
+      (mesh as THREE.Mesh).geometry.dispose();
     }
   }
   

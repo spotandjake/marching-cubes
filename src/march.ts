@@ -207,11 +207,11 @@ export class MarchingCubes {
 
   public static marchChunk(chunk: Chunk): Triangle[] {
     const data = chunk.getData();
-    // March our grid cell through the world polygonising each cell
+    const sampleSize = chunk.sampleSize;
     const triangles: Triangle[] = [];
-    for (let x = 0; x < chunk.size - 1; x++) {
-      for (let y = 0; y < chunk.size - 1; y++) {
-        for (let z = 0; z < chunk.size - 1; z++) {
+    for (let x = 0; x < chunk.size; x++) {
+      for (let y = 0; y < chunk.size; y++) {
+        for (let z = 0; z < chunk.size; z++) {
           const cell: GridCell = {
             p: [
               new Vector3(x, y, z),
@@ -224,23 +224,23 @@ export class MarchingCubes {
               new Vector3(x, y + 1, z + 1),
             ],
             val: [
-              data[x * chunk.size * chunk.size + y * chunk.size + z],
-              data[(x + 1) * chunk.size * chunk.size + y * chunk.size + z],
+              data[x * sampleSize * sampleSize + y * sampleSize + z],
+              data[(x + 1) * sampleSize * sampleSize + y * sampleSize + z],
               data[
-                (x + 1) * chunk.size * chunk.size + (y + 1) * chunk.size + z
+                (x + 1) * sampleSize * sampleSize + (y + 1) * sampleSize + z
               ],
-              data[x * chunk.size * chunk.size + (y + 1) * chunk.size + z],
-              data[x * chunk.size * chunk.size + y * chunk.size + (z + 1)],
+              data[x * sampleSize * sampleSize + (y + 1) * sampleSize + z],
+              data[x * sampleSize * sampleSize + y * sampleSize + (z + 1)],
               data[
-                (x + 1) * chunk.size * chunk.size + y * chunk.size + (z + 1)
+                (x + 1) * sampleSize * sampleSize + y * sampleSize + (z + 1)
               ],
               data[
-                (x + 1) * chunk.size * chunk.size +
-                  (y + 1) * chunk.size +
+                (x + 1) * sampleSize * sampleSize +
+                  (y + 1) * sampleSize +
                   (z + 1)
               ],
               data[
-                x * chunk.size * chunk.size + (y + 1) * chunk.size + (z + 1)
+                x * sampleSize * sampleSize + (y + 1) * sampleSize + (z + 1)
               ],
             ],
           };

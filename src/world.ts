@@ -12,14 +12,9 @@ const terrain = (
   x: number,
   y: number,
   z: number,
-  worldHeight: number,
+  surfaceHeight: number,
+  shaftHorizontal: number,
 ): number => {
-  const broadShape = noise3D(x * 0.0035, 0, z * 0.0035) * 20;
-  const mediumDetail = noise3D(x * 0.09, 31, z * 0.09) * 4;
-  const fineDetail = noise3D(x * 0.22, 73, z * 0.22) * 0.5;
-
-  const surfaceHeight =
-    worldHeight * 0.6 + broadShape + mediumDetail + fineDetail;
   const terrainDensity = surfaceHeight - y;
 
   const depthBelowSurface = surfaceHeight - y;
@@ -31,8 +26,6 @@ const terrain = (
   const caveDensity = 1 + (rawCaveDensity - 1) * caveFade;
 
   // Occasional vertical openings connecting the surface to deeper caves.
-  const shaftNoise = noise3D(x * 0.055, 97, z * 0.055);
-  const shaftHorizontal = 0.78 - shaftNoise;
   const shaftDepth = Math.max(-depthBelowSurface, depthBelowSurface - 28);
   const shaftDensity = Math.max(shaftHorizontal, shaftDepth);
 
@@ -40,23 +33,17 @@ const terrain = (
 };
 
 /** An internal key for a chunk in the world. */
-type ChunkKey = bigint;
-/**
- * Computes a unique key for a chunk based on its position.
- *
- * We can't use a vector directly as a key in a Map because vectors are reference types, so instead we pack the vector into a unique
- * bigint key.
- *
- * @param vec The vector representing the chunk's position.
- * @returns A unique bigint key for the chunk.
- */
+type ChunkKey = string;
+/** Computes a stable key for a chunk's integer coordinates. */
 const convertVectorToKey = (vec: Vector3): ChunkKey =>
-  (BigInt(vec.x) << 32n) | (BigInt(vec.y) << 16n) | BigInt(vec.z);
+  `${vec.x},${vec.y},${vec.z}`;
 
 /** A chunk in the world. */
 export class Chunk {
-  /** The size of each dimension of the chunk. */
+  /** The number of grid cells along each chunk dimension. */
   public readonly size: number;
+  /** The number of density samples along each chunk dimension, including shared boundary samples. */
+  public readonly sampleSize: number;
   /** The volumetric point cloud data for the chunk. */
   private data: Float32Array;
   /** The chunks mesh. */
@@ -65,12 +52,12 @@ export class Chunk {
   /**
    * Constructs a brand new chunk.
    *
-   * @param size The size of each dimension of the chunk. Each chunk is a cube of size^3 points.
+   * @param size The number of grid cells along each chunk dimension.
    */
   constructor(size: number) {
     this.size = size;
-    // Each point in the chunk is represented by a single float value, so the total number of points is `size * size * size`.
-    this.data = new Float32Array(size * size * size);
+    this.sampleSize = size + 1;
+    this.data = new Float32Array(this.sampleSize ** 3);
   }
 
   /**
@@ -82,18 +69,35 @@ export class Chunk {
   public generateInitialTerrain(
     generator: NoiseFunction3D,
     vec: Vector3,
+    worldHeight: number,
   ): void {
-    // Walkthrough the world
-    for (let localX = 0; localX < this.size; localX++) {
-      for (let localY = 0; localY < this.size; localY++) {
-        for (let localZ = 0; localZ < this.size; localZ++) {
-          const worldX = vec.x + localX;
+    for (let localX = 0; localX <= this.size; localX++) {
+      const worldX = vec.x + localX;
+      for (let localZ = 0; localZ <= this.size; localZ++) {
+        const worldZ = vec.z + localZ;
+        const broadShape = generator(worldX * 0.0035, 0, worldZ * 0.0035) * 20;
+        const mediumDetail = generator(worldX * 0.09, 31, worldZ * 0.09) * 4;
+        const fineDetail = generator(worldX * 0.22, 73, worldZ * 0.22) * 0.5;
+        const surfaceHeight =
+          worldHeight * 0.6 + broadShape + mediumDetail + fineDetail;
+        const shaftHorizontal =
+          0.78 - generator(worldX * 0.055, 97, worldZ * 0.055);
+
+        for (let localY = 0; localY <= this.size; localY++) {
           const worldY = vec.y + localY;
-          const worldZ = vec.z + localZ;
           // Sample the terrain function to determine the density at this point in the chunk.
-          const density = terrain(generator, worldX, worldY, worldZ, this.size);
+          const density = terrain(
+            generator,
+            worldX,
+            worldY,
+            worldZ,
+            surfaceHeight,
+            shaftHorizontal,
+          );
           this.data[
-            localX * this.size * this.size + localY * this.size + localZ
+            localX * this.sampleSize * this.sampleSize +
+              localY * this.sampleSize +
+              localZ
           ] = density;
         }
       }
@@ -127,6 +131,8 @@ export class World {
 
   /** The current position of the player. */
   private playerPosition: Vector3;
+  /** The chunk containing the player, used to detect chunk-boundary crossings. */
+  private playerChunkPosition: Vector3;
   /** Indicates if the world has been modified and needs to be updated. */
   private worldDirty: boolean = false;
   /** The chunks surrounding the player. */
@@ -156,6 +162,7 @@ export class World {
     this.noiseGenerator = createNoise3D(); // We use a basic simplex 3d noise generator for terrain generation.
 
     this.playerPosition = new Vector3(0, 0, 0);
+    this.playerChunkPosition = new Vector3(0, 0, 0);
     this.worldDirty = true;
   }
 
@@ -178,7 +185,7 @@ export class World {
   private generateChunk(vec: Vector3): Chunk {
     const chunk = new Chunk(this.chunkSize);
     // TODO: If we are above the terrain height, we can skip generating the chunk and return an empty chunk.
-    chunk.generateInitialTerrain(this.noiseGenerator, vec);
+    chunk.generateInitialTerrain(this.noiseGenerator, vec, this.terrainHeight);
     return chunk;
   }
   private generateChunksAroundPlayer(): void {
@@ -240,7 +247,19 @@ export class World {
 
   // Player API - Public
   public setPlayerPosition(vec: Vector3): void {
-    this.playerPosition = vec;
+    this.playerPosition.copy(vec);
+    const chunkX = Math.floor(vec.x / this.chunkSize);
+    const chunkY = Math.floor(vec.y / this.chunkSize);
+    const chunkZ = Math.floor(vec.z / this.chunkSize);
+    if (
+      chunkX === this.playerChunkPosition.x &&
+      chunkY === this.playerChunkPosition.y &&
+      chunkZ === this.playerChunkPosition.z
+    ) {
+      return;
+    }
+
+    this.playerChunkPosition.set(chunkX, chunkY, chunkZ);
     this.worldDirty = true;
   }
 
