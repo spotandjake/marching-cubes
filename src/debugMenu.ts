@@ -11,6 +11,9 @@ export default class DebugMenu extends GUI {
     // Sliders
     renderDistance: 5,
     isolevel: 0,
+    // Editing
+    hitSphere: false,
+    editRadius: 1,
   };
 
   /** Construct a new instance of the debug menu. */
@@ -22,6 +25,9 @@ export default class DebugMenu extends GUI {
     // Sliders
     this.add(this.state, 'renderDistance', 1, 15, 1);
     this.add(this.state, 'isolevel');
+    // Editing
+    this.add(this.state, 'hitSphere');
+    this.add(this.state, 'editRadius', 1, 5, 0.1);
   }
 
   /** Whether the chunk boundaries are enabled. */
@@ -42,5 +48,15 @@ export default class DebugMenu extends GUI {
   /** The isolevel. */
   public getIsolevel(): number {
     return this.state.isolevel;
+  }
+
+  /** Whether the hit sphere is enabled. */
+  public getHitSphereEnabled(): boolean {
+    return this.state.hitSphere;
+  }
+
+  /** The edit radius. */
+  public getEditRadius(): number {
+    return this.state.editRadius;
   }
 }

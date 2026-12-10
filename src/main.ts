@@ -11,10 +11,15 @@ const renderer = new THREE.WebGLRenderer();
 renderer.setSize(window.innerWidth, window.innerHeight);
 app.appendChild(renderer.domElement);
 
+// Create our pointer
+const pointer = document.createElement("span");
+pointer.classList.add("pointer");
+app.appendChild(pointer);
+
 // Initialize our menus
 const statsMenu = new Stats();
 statsMenu.showPanel(0); // 0: fps, 1: ms, 2: mb
-renderer.domElement.appendChild(statsMenu.dom);
+app.appendChild(statsMenu.dom);
 const debugMenu = new DebugMenu();
 
 // Initialize our scene
@@ -37,65 +42,16 @@ const sun = new THREE.DirectionalLight(0xfff1d6, 2.5); // Add a directional ligh
 sun.position.set(-30, 60, 35);
 scene.add(sun);
 
-const worldMaterial = new THREE.ShaderMaterial({
-  uniforms: {
-    soilColor: { value: new THREE.Color("#654321") },
-    grassColor: { value: new THREE.Color("#4f8a3c") },
-    rockColor: { value: new THREE.Color("#77766b") },
-    peakColor: { value: new THREE.Color("#d8d2bd") },
-  },
-  vertexShader: `
-    varying float vHeight;
-    varying vec3 vNormal;
-
-    void main() {
-      vHeight = position.y;
-      vNormal = normalize(normalMatrix * normal);
-      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-    }
-  `,
-  fragmentShader: `
-    uniform vec3 soilColor;
-    uniform vec3 grassColor;
-    uniform vec3 rockColor;
-    uniform vec3 peakColor;
-
-    varying float vHeight;
-    varying vec3 vNormal;
-
-    void main() {
-      vec3 normal = normalize(vNormal);
-      if (!gl_FrontFacing) normal = -normal;
-
-      // Blend soil into grass, then rock, then pale peaks by elevation.
-      float grassBlend = smoothstep(20.0, 28.0, vHeight);
-      float rockBlend = smoothstep(43.0, 50.0, vHeight);
-      float peakBlend = smoothstep(52.0, 58.0, vHeight);
-
-      vec3 color = mix(soilColor, grassColor, grassBlend);
-      color = mix(color, rockColor, rockBlend);
-      color = mix(color, peakColor, peakBlend);
-
-      // Expose rock on steep faces, even at lower elevations.
-      float slope = 1.0 - abs(normal.y);
-      float cliffBlend = smoothstep(0.35, 0.75, slope);
-      color = mix(color, rockColor, cliffBlend * 0.35);
-
-      // Soft directional shading to bring out the contours.
-      vec3 lightDirection = normalize(vec3(-0.4, 0.8, 0.5));
-      float diffuse = max(dot(normal, lightDirection), 0.0);
-      float wrappedDiffuse = max((dot(normal, lightDirection) + 0.3) / 1.3, 0.0);
-      float lighting = 0.28 + 0.72 * wrappedDiffuse;
-
-      gl_FragColor = vec4(color * lighting, 1.0);
-      #include <tonemapping_fragment>
-      #include <colorspace_fragment>
-    }
-  `,
-  side: THREE.DoubleSide,
-});
-const world = new World(16, 16, worldMaterial);
+const world = new World(16, 16);
 scene.add(world);
+
+// Create some debug items
+const debugHitSphere = new THREE.Mesh(
+  new THREE.SphereGeometry(0.5, 16, 16),
+  new THREE.MeshBasicMaterial({ color: 0xff0000 }),
+);
+debugHitSphere.visible = false;
+scene.add(debugHitSphere);
 
 // Main animation loop
 const clock = new THREE.Timer();
@@ -121,6 +77,36 @@ const animate = (time: number) => {
   statsMenu.end();
 }
 renderer.setAnimationLoop(animate);
+
+// Hooks for world editing events
+renderer.domElement.addEventListener("mousedown", (event) => {
+  debugHitSphere.visible = false;
+  // Determine operation
+  let isAdding: boolean;
+  if (event.button === 0) isAdding = true;
+  else if (event.button === 2) isAdding = false;
+  else return;
+  // Cast a ray from the camera to the mouse position and find the intersection with the world
+  const raycaster = new THREE.Raycaster();
+  if (controls.isLocked) {
+    raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+  } else {
+    const rect = renderer.domElement.getBoundingClientRect();
+    const pointer = new THREE.Vector2(
+      ((event.clientX - rect.left) / rect.width) * 2 - 1,
+      -((event.clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    raycaster.setFromCamera(pointer, camera);
+  }
+  const hits = raycaster.intersectObject(world, true);
+  // If we didn't hit anything, then we don't need to do anything.
+  if (hits.length <= 0) return;
+  const hitPosition = hits[0].point;
+  debugHitSphere.position.copy(hitPosition);
+  debugHitSphere.visible = debugMenu.getHitSphereEnabled();
+  // Edit the world
+  world.editWorld(hitPosition, isAdding, debugMenu.getEditRadius());
+});
 
 // Hooks for window resize events
 window.addEventListener("resize", () => {

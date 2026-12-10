@@ -1,7 +1,21 @@
 import * as THREE from "three";
-import { Vector3, Material } from "three";
+import { Vector3 } from "three";
 import { type NoiseFunction3D, createNoise3D } from "simplex-noise";
 import Chunk from "./chunk.ts";
+
+import worldVertexShader from "./shaders/world.vert?raw";
+import worldFragmentShader from "./shaders/world.frag?raw";
+
+const worldMaterial = new THREE.ShaderMaterial({
+  uniforms: {
+    soilColor: { value: new THREE.Color("#654321") },
+    grassColor: { value: new THREE.Color("#4f8a3c") },
+    rockColor: { value: new THREE.Color("#77766b") },
+    peakColor: { value: new THREE.Color("#d8d2bd") },
+  },
+  vertexShader: worldVertexShader,
+  fragmentShader: worldFragmentShader,
+});
 
 // TODO: Documentation
 
@@ -21,8 +35,6 @@ export default class World extends THREE.Object3D {
   private terrainHeight: number;
   /** The noise generator used to create the world's terrain. */
   private noiseGenerator: NoiseFunction3D;
-  /** The material to use for the chunks in the world. */
-  private worldMaterial: Material;
   /** The chunk containing the player, used to detect chunk-boundary crossings. */
   private playerChunkPosition: Vector3;
   /** Indicates if the world has been modified and needs to be updated. */
@@ -42,17 +54,14 @@ export default class World extends THREE.Object3D {
    *
    * @param chunkSize The size of each chunk in the world.
    * @param terrainHeight The height of the terrain in points.
-   * @param worldMaterial The material to use for the chunks in the world.
    */
   constructor(
     chunkSize: number,
-    terrainHeight: number,
-    worldMaterial: Material,
+    terrainHeight: number
   ) {
     super();
     this.chunkSize = chunkSize;
     this.terrainHeight = terrainHeight;
-    this.worldMaterial = worldMaterial;
 
     // Create our noise generator for terrain generation.
     this.noiseGenerator = createNoise3D(); // We use a basic simplex 3d noise generator for terrain generation.
@@ -117,7 +126,7 @@ export default class World extends THREE.Object3D {
             chunkWorldCoords,
             this.chunkSize,
             this.DebugIsolevel,
-            this.worldMaterial,
+            worldMaterial,
           );
           // Generate the initial terrain for the chunk
           chunk.generateInitialTerrain(this.noiseGenerator, this.terrainHeight);
@@ -185,7 +194,92 @@ export default class World extends THREE.Object3D {
     this.DebugIsolevel = isolevel;
   }
 
-  // TODO: Edit API - Public
+  // Edit API - Public
+  /**
+   * Edits the world by adding or removing geometry around the specified position.
+   * 
+   * @param position The world position to edit.
+   * @param add `true` if we are adding material, `false` if we are removing material.
+   * @param radius The radius around the position to edit.
+   */
+  public editWorld(position: Vector3, add: boolean, radius: number): void {
+    // NOTE: This is a bit messy, but handling cross chunk edit's is a bit tricky, and I was short on time so I implemented the first thing that works.
+    // Determine the center of the edit operation and the bounds of the edit area.
+    const center = new Vector3(
+      Math.round(position.x),
+      Math.round(position.y),
+      Math.round(position.z),
+    );
+    const radiusSquared = radius * radius;
+    const min = new Vector3(
+      Math.floor(center.x - radius),
+      Math.floor(center.y - radius),
+      Math.floor(center.z - radius),
+    );
+    const max = new Vector3(
+      Math.ceil(center.x + radius),
+      Math.ceil(center.y + radius),
+      Math.ceil(center.z + radius),
+    );
+
+    // Iterate over all points within the edit boundary.
+    for (let worldX = min.x; worldX <= max.x; worldX++) {
+      for (let worldY = min.y; worldY <= max.y; worldY++) {
+        for (let worldZ = min.z; worldZ <= max.z; worldZ++) {
+          const dx = worldX - center.x;
+          const dy = worldY - center.y;
+          const dz = worldZ - center.z;
+          // Skip points that are outside the edit radius.
+          if (dx * dx + dy * dy + dz * dz > radiusSquared) continue;
+
+          // Determine which chunks contain the current point and edit the density of those chunks
+          const containingChunks: Array<{ chunk: Chunk; localX: number; localY: number; localZ: number }> = [];
+          const firstChunkX = Math.floor(worldX / this.chunkSize);
+          const firstChunkY = Math.floor(worldY / this.chunkSize);
+          const firstChunkZ = Math.floor(worldZ / this.chunkSize);
+          for (let chunkX = firstChunkX - 1; chunkX <= firstChunkX; chunkX++) {
+            for (let chunkY = firstChunkY - 1; chunkY <= firstChunkY; chunkY++) {
+              for (let chunkZ = firstChunkZ - 1; chunkZ <= firstChunkZ; chunkZ++) {
+                const key = `${chunkX},${chunkY},${chunkZ}`;
+                const chunk = this.surroundingChunks.get(key);
+                if (!chunk) continue;
+                const localX = worldX - chunk.position.x;
+                const localY = worldY - chunk.position.y;
+                const localZ = worldZ - chunk.position.z;
+                if (
+                  localX >= 0 && localX <= this.chunkSize &&
+                  localY >= 0 && localY <= this.chunkSize &&
+                  localZ >= 0 && localZ <= this.chunkSize
+                ) {
+                  containingChunks.push({ chunk, localX, localY, localZ });
+                }
+              }
+            }
+          }
+          // If no chunks contain the current point, then we don't need to do anything.
+          if (containingChunks.length === 0) continue;
+          // If we have chunks that contain the current point, then we need to edit the density of those chunks. We will use the first chunk's density as the base density and add or subtract from it based on whether we are adding or removing material.
+          const first = containingChunks[0];
+          const densityChange = add ? 1 : -1;
+          const editedDensity = first.chunk.getDensity(
+            first.localX,
+            first.localY,
+            first.localZ,
+          ) + densityChange;
+          for (const entry of containingChunks) {
+            entry.chunk.editDensity(
+              entry.localX,
+              entry.localY,
+              entry.localZ,
+              editedDensity,
+            );
+          }
+        }
+      }
+    }
+
+    this.worldDirty = true;
+  }
 
   // Update cycle - Public
   /** Updates the world based on the player's position. */

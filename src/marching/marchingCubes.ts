@@ -26,20 +26,20 @@ import triTable from "./triTable.json";
  */
 const interpolateVertex = (
   isolevel: number,
-  p1: Vector3,
-  p2: Vector3,
+  p1: [number, number, number],
+  p2: [number, number, number],
   valp1: number,
   valp2: number,
-): Vector3 => {
+): [number, number, number] => {
   let start = p1;
   let end = p2;
   let startValue = valp1;
   let endValue = valp2;
 
   const p1ComesAfterP2 =
-    p1.x > p2.x ||
-    (p1.x === p2.x && p1.y > p2.y) ||
-    (p1.x === p2.x && p1.y === p2.y && p1.z > p2.z);
+    p1[0] > p2[0] ||
+    (p1[0] === p2[0] && p1[1] > p2[1]) ||
+    (p1[0] === p2[0] && p1[1] === p2[1] && p1[2] > p2[2]);
 
   if (p1ComesAfterP2) {
     start = p2;
@@ -50,11 +50,15 @@ const interpolateVertex = (
 
   const valueDelta = endValue - startValue;
   if (Math.abs(valueDelta) <= 0.00001) {
-    return start.clone();
+    return start;
   }
 
   const t = (isolevel - startValue) / valueDelta;
-  return start.clone().lerp(end, t);
+  return [
+    start[0] + (end[0] - start[0]) * t,
+    start[1] + (end[1] - start[1]) * t,
+    start[2] + (end[2] - start[2]) * t,
+  ];
 }
 
 /**
@@ -79,27 +83,19 @@ export const mesh = (
   isolevel: number,
 ): Float32Array => {
   // Iterate through the scalar field
-  const triangles: [
-    // Triangle vertex 0 vector
-    number, number, number,
-    // Triangle vertex 1 vector
-    number, number, number,
-    // Triangle vertex 2 vector
-    number, number, number,
-  ][] = [];
+  const triangles: number[] = [];
   for (let x = 0; x < size - 1; x++) {
     for (let y = 0; y < size - 1; y++) {
       for (let z = 0; z < size - 1; z++) {
         // Create our 8 points for the cube
-        // TODO: This is insanely inefficient, we should be able to re-use the points from the previous iteration.
-        const p0 = new Vector3(x, y, z);
-        const p1 = new Vector3(x + 1, y, z);
-        const p2 = new Vector3(x + 1, y + 1, z);
-        const p3 = new Vector3(x, y + 1, z);
-        const p4 = new Vector3(x, y, z + 1);
-        const p5 = new Vector3(x + 1, y, z + 1);
-        const p6 = new Vector3(x + 1, y + 1, z + 1);
-        const p7 = new Vector3(x, y + 1, z + 1);
+        const p0 = [x, y, z] as [number, number, number];
+        const p1 = [x + 1, y, z] as [number, number, number];
+        const p2 = [x + 1, y + 1, z] as [number, number, number];
+        const p3 = [x, y + 1, z] as [number, number, number];
+        const p4 = [x, y, z + 1] as [number, number, number];
+        const p5 = [x + 1, y, z + 1] as [number, number, number];
+        const p6 = [x + 1, y + 1, z + 1] as [number, number, number];
+        const p7 = [x, y + 1, z + 1] as [number, number, number];
         // Extract the scalar values for the 8 points
         // TODO: Are we able to re-use the scalar values from the previous iteration????
         const val0 = scalarField[x * size * size + y * size + z];
@@ -133,7 +129,7 @@ export const mesh = (
         // Find the vertices where the surface intersects the cube
         // TODO: Get a better understanding of this part of the algorithm and how to optimize it.
         // TODO: Avoid this allocation
-        let vertexList: Vector3[] = new Array(12);
+        let vertexList: [number, number, number][] = new Array(12);
         if (edgeTableEntry & 1) vertexList[0] = interpolateVertex(isolevel, p0, p1, val0, val1);
         if (edgeTableEntry & 2) vertexList[1] = interpolateVertex(isolevel, p1, p2, val1, val2);
         if (edgeTableEntry & 4) vertexList[2] = interpolateVertex(isolevel, p2, p3, val2, val3);
@@ -159,23 +155,21 @@ export const mesh = (
           const vertex0 = vertexList[triTable[cubeIndex][i]];
           const vertex1 = vertexList[triTable[cubeIndex][i + 1]];
           const vertex2 = vertexList[triTable[cubeIndex][i + 2]];
-          triangles.push([
+          triangles.push(
             // Triangle vertex 0
-            vertex0.x, vertex0.y, vertex0.z,
+            vertex0[0], vertex0[1], vertex0[2],
             // Triangle vertex 1
-            vertex1.x, vertex1.y, vertex1.z,
+            vertex1[0], vertex1[1], vertex1[2],
             // Triangle vertex 2
-            vertex2.x, vertex2.y, vertex2.z,
-          ])
+            vertex2[0], vertex2[1], vertex2[2],
+          );
         }
       }
     }
   }
   // Pack our dynamic buffer of triangles into a single Float32Array for rendering
-  const positionBuffer = new Float32Array(triangles.length * 3 * 3);
-  for (let i = 0; i < triangles.length; i++) {
-    positionBuffer.set(triangles[i], i * 9);
-  }
+  const positionBuffer = new Float32Array(triangles.length);
+  positionBuffer.set(triangles);
 
   return positionBuffer;
 };
