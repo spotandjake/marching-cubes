@@ -4,6 +4,8 @@ Hosted Demo: https://spotandjake.github.io/marching-cubes/
 
 This project is a "basic" implementation of an infinite procedurally generated world with support for world editing based on marching cubes.
 
+![A basic image of the world](./imgs/main.png)
+
 ## What is marching cubes?
 
 Marching Cubes is a well known computer graphics algorithm invented in 1987 with primary applications being rendering CT and MRI scan data. The algorithm can be used to generate polygonal meshes from a scalar field. When thinking of a scalar field I like to imagine a 3D grid of points, where each point is assigned a scalar value representing some property of the space, such as density, temperature or distance from a surface. The meaning of these values depends a lot on the implementation, what really matters is how they are distributed relative to a chosen threshold, commonly called the **isolevel** or **isovalue**. I personally find the term `isolevel` somewhat unintuitive but a simple way of thinking of it is that it defines a set threshold within a scalar field where two regions can be considered different, for instance distinguishing "inside" from "outside", or "solid" from "air". The specific meaning depends on the application, what matters is weather a value falls above or below this threshold.
