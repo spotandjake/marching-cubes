@@ -7,7 +7,10 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "format": "prettier --write ."
+    "check": "tsc --noEmit",
+    "format": "prettier --write .",
+    "lint": "prettier --check .",
+    "clean": "rm -rf dist"
   },
   "devDependencies": {
     "@types/three": "^0.187.0",
