@@ -90,7 +90,11 @@ const animate = (time: number) => {
   world.setDebugIsolevel(debugMenu.getIsolevel());
 
   // Editing the world
-  if (mouseDownEvent !== null && mouseDownEvent !== undefined && (mouseDownEvent.button == 0 || mouseDownEvent.button == 2)) {
+  if (
+    mouseDownEvent !== null &&
+    mouseDownEvent !== undefined &&
+    (mouseDownEvent.button == 0 || mouseDownEvent.button == 2)
+  ) {
     debugHitSphere.visible = false;
     // Determine operation
     let isAdding: boolean;
@@ -116,7 +120,11 @@ const animate = (time: number) => {
     debugHitSphere.position.copy(hitPosition);
     debugHitSphere.visible = debugMenu.getHitSphereEnabled();
     // Edit the world
-    world.editWorld(hitPosition, debugMenu.getEditStrength() * (isAdding ? 1 : -1), debugMenu.getEditRadius());
+    world.editWorld(
+      hitPosition,
+      debugMenu.getEditStrength() * (isAdding ? 1 : -1),
+      debugMenu.getEditRadius(),
+    );
   }
 
   // Render the scene

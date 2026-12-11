@@ -8,7 +8,6 @@ Marching Cubes is a well known computer graphics algorithm invented in 1987 with
 
 The goal of the Marching Cubes algorithm is to approximate the boundary between these two regions by generating an approximation of a mesh along the `isosurface`, the set of locations where the scalar field equals the `isolevel`.
 
-
 The algorithm works by traversing the grid (scalar field) one cube (8 points) at a time. Each cube has eight corner points, and we compare their scalar values against the `isolevel`. This gives us eight binary classifications, which can be combined into an 8-bit case index. If all eight corners fall on the same side of the `isolevel`, the cube contains no surface crossing and can be skipped. Otherwise, the cube intersects the `isosurface` and needs to be processed.
 
 This is where the interesting part happens. Each of the cube's twelve edges is checked to determine whether its endpoints lie on opposite sides of the `isolevel`. If they do, the surface must cross that edge. We calculate the intersection point using linear interpolation between the two endpoint values, allowing us to position vertices more accurately than simply placing them at grid points (the approach used for interpolation can differ).
@@ -68,6 +67,7 @@ This is arguably the most important function in the application. It takes a scal
 Given the performance constraints of CPU-based mesh generation, particularly in JavaScript, I had to spend quite a bit of time optimizing this function. While the source code may not look exactly like the algorithm described earlier, the underlying steps are still the same (I have a better description of my optimized version in the code base itself).
 
 Ideally, we could offload much of this work to the GPU using compute shaders. However, implementing this efficiently and integrating it with Three.js would have been a fairly substantial undertaking. There were a few challenges in particular:
+
 - **Rendering backend:** I would need to move from Three.js's WebGL renderer to its WebGPU renderer to take advantage of compute shaders.
 - **Algorithm porting:** I would need to port Marching Cubes to a GPU shader, rethinking some of the CPU optimizations to better suit parallel execution and avoiding approaches that rely on dynamic memory allocation.
 - **Geometry output:** I would need an efficient way to generate and write the resulting geometry directly into GPU buffers. Reading the generated geometry back to the CPU before uploading it for rendering would undermine many of the performance benefits I was trying to achieve.
@@ -76,17 +76,36 @@ Given the time available, I decided to stick with CPU-based generation.
 
 The implementation largely follows the core algorithm described earlier, with additional caching and optimizations to avoid redundant calculations and unnecessary work. There's still room for improvement, but at this point, the returns from further optimization are becoming increasingly marginal.
 
+## Interesting Optimizations
+
+Below is a list of optimizations I would have liked to implement but didn't get time:
+
+- GPU based marching cubes: Would greatly speed up performance
+- Chunk Generation Queue: Would reduce hitching while moving by queueing chunks to be generated and generating them over time instead of blocking the main thread.
+- Pre-emptive chunk queue: Would generate chunks just outside of the players render distance in the background so they're ready for when we move (This would average some of the movement time and reduce hitching while not exploring).
+- Better Edit Map: Investigate storing edits as a spatial mapping instead of recording them individually.
+
+## Features
+
+Below is a list of features I would have liked to implement but didn't get time:
+
+- Better caves / terrain: Investigate better layering approaches for cave generation, maybe carving caves like minecraft.
+- Structures / trees: Mixing traditional structure generation with my terrain (interesting because we need to find acceptable places to place things)
+- Water / Lakes: This is interesting because it works directly with teh scalar field but needs to be represented outside of it not using marching cubes for proper transparency, and it interacts with the terrain generation.
+- Collision / Physics: I think three.js makes this easy but it requires more gameplay design and mechanics
+- Clouds: Either volumetric or an interesting idea would be to make clouds using marching cubes around volumes, but this would likely pose some issues.
+
 ## Takeaways
 
 This project gave me an opportunity to revisit procedural terrain generation and explore techniques I hadn't previously implemented, particularly Marching Cubes. I came away with a much better understanding of how the algorithm works, where it is useful, and how it can be integrated into a larger terrain system. I also gained practical experience with terrain editing, chunk management, and approaches to storing and reconstructing effectively infinite worlds.
 
-
 ## Inspiration
+
 I used these implementations for inspiration though most of the optimizations and logic here is my own:
-* https://www.youtube.com/watch?v=M3iI2l0ltbE
-* https://paulbourke.net/geometry/polygonise/
-* https://www.youtube.com/watch?v=M3iI2l0ltbE
-* https://deep110.github.io/posts/blogs/2022-06-25-terrain-editor-marching-cubes.html
+
+- https://www.youtube.com/watch?v=M3iI2l0ltbE
+- https://paulbourke.net/geometry/polygonise/
+- https://www.youtube.com/watch?v=M3iI2l0ltbE
+- https://deep110.github.io/posts/blogs/2022-06-25-terrain-editor-marching-cubes.html
 
 As per the terrain generation, I have worked with that in the past so I'm not sure the exact source of the algorithm I used however it was tuned by hand and is a pretty standard implementation (I know minecraft uses a similar approach).
-

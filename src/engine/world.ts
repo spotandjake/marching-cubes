@@ -276,15 +276,15 @@ export default class World extends THREE.Object3D {
      * In theory making an edit is as simple as casting a ray, determining the center of the edit operation and then
      * iterating over all the points within the edit radius and modifying the density.
      *
-     * However because the world is broken into chunks it means that these edits can take place across multiple chunks and we need to 
+     * However because the world is broken into chunks it means that these edits can take place across multiple chunks and we need to
      * determine which chunk contains the point we are editing and then convert the world coordinates to local chunk coordinates.
-     * 
-     * Sometimes this can actually happen across multiple chunks because the edit radius can be larger than the chunk size or the edit 
-     * can be near an edge. This means that we need to iterate over all the chunks that are within the edit radius and apply 
+     *
+     * Sometimes this can actually happen across multiple chunks because the edit radius can be larger than the chunk size or the edit
+     * can be near an edge. This means that we need to iterate over all the chunks that are within the edit radius and apply
      * the edit to each chunk.
-     * 
-     * We then use `editWorldData` to apply the edit, which also isn't easy because across chunk boundaries we need to apply the edit to 
-     * multiple chunks and we need to keep track of the edits so that when a chunk is generated in the future we can apply 
+     *
+     * We then use `editWorldData` to apply the edit, which also isn't easy because across chunk boundaries we need to apply the edit to
+     * multiple chunks and we need to keep track of the edits so that when a chunk is generated in the future we can apply
      * the edits to it.
      */
     // Determine the center of the edit operation and the bounds of the edit area.

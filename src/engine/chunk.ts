@@ -5,7 +5,7 @@ import { mesh } from "../marching/marchingCubes.ts";
 
 /**
  * A chunk in the world.
- * 
+ *
  * The world is broken into chunks that can be indivually meshed to avoid remeshing the entire world,
  * this also allows us to make the world infinite but that is the responsibility of `World`.
  */

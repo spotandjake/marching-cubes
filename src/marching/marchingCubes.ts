@@ -16,10 +16,10 @@ import triTable from "./triTable.json";
 /**
  * Interpolates the position of a vertex along an edge of a cube based on the scalar values at the edge's endpoints
  * and the specified isolevel.
- * 
- * The interpolation is performed using linear interpolation, and the result is stored in the provided vertices array at 
+ *
+ * The interpolation is performed using linear interpolation, and the result is stored in the provided vertices array at
  * the specified offset.
- * 
+ *
  * @param vertices The array to store the interpolated vertex positions.
  * @param offset The index in the vertices array where the interpolated position should be stored.
  * @param isolevel The isolevel to use for the interpolation.
@@ -43,7 +43,7 @@ const interpolateVertex = (
 ): void => {
   // Compute the difference between the start and end values, and use it to calculate the interpolation factor t.
   const valueDelta = endValue - startValue;
-  // If the difference is very small (close to zero), we set t to 0 to avoid division by zero. 
+  // If the difference is very small (close to zero), we set t to 0 to avoid division by zero.
   // Otherwise, we calculate t as the ratio of the difference between the isolevel and the start value to the value delta.
   const t =
     Math.abs(valueDelta) <= 0.00001 ? 0 : (isolevel - startValue) / valueDelta;
@@ -76,23 +76,23 @@ export const mesh = (
   isolevel: number,
 ): Float32Array => {
   /**
-   * NOTE: This is part of the hot loop during rendering, so we want to avoid any unnecessary allocations or computations here. 
+   * NOTE: This is part of the hot loop during rendering, so we want to avoid any unnecessary allocations or computations here.
    * We want to keep this as fast as possible.
-   * 
-   * Profiling was done on this function to optimize it to ensure that we can maintain 60fps in the average case with a 
+   *
+   * Profiling was done on this function to optimize it to ensure that we can maintain 60fps in the average case with a
    * render distance of 4, however this should really be optimized further and ran on the gpu.
-   * 
-   * This function is insanely well optimized so it can be a little hard to read, I give a better description of the raw marching cubes 
+   *
+   * This function is insanely well optimized so it can be a little hard to read, I give a better description of the raw marching cubes
    * algorithm in the README, and the reference source can be used for more details.
-   * 
+   *
    * The pointer math to avoid allocations and raw passing of vertices just adds a lot of extra noise,
    * along with some of the caching of values to avoid redundant lookups, but it is all done for performance reasons.
-   * 
+   *
    * The main thing to understand is that we are iterating through each cell in the scalar field, and for each cell, we are determining
    * which edges are intersected by the isosurface, and then generating the corresponding triangles.
    */
 
-  // Instead of using a dynamic array, it's cheaper to preallocate a large enough buffer to hold the maximum number of vertices we could 
+  // Instead of using a dynamic array, it's cheaper to preallocate a large enough buffer to hold the maximum number of vertices we could
   // possibly generate.
   const cellCount = (size - 1) ** 3;
   let positionBuffer = new Float32Array(
@@ -103,7 +103,7 @@ export const mesh = (
   let positionCount = 0;
   const vertexList = new Float32Array(36); // At max we may need to store 12 vertices, and each vertex has 3 coordinates (x, y, z).
   const xStride = size * size;
-  // Iterate the scalar field, treating each cell as a cube defined by 8 points. 
+  // Iterate the scalar field, treating each cell as a cube defined by 8 points.
   // For each cell, we determine which edges are intersected by the isosurface and generate the corresponding triangles.
   for (let x = 0; x < size - 1; x++) {
     const xBase = x * xStride;
@@ -301,7 +301,7 @@ export const mesh = (
     }
   }
 
-  // Shrink the position buffer to the actual number of vertices generated and return it. 
+  // Shrink the position buffer to the actual number of vertices generated and return it.
   // This avoids returning a large buffer with unused space.
   // And avoids us passing more data to the gpu than we need to.
   return positionBuffer.slice(0, positionCount);
