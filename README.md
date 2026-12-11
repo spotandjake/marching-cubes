@@ -1,5 +1,7 @@
 # Marching Cubes
 
+Hosted Demo: https://spotandjake.github.io/marching-cubes/
+
 This project is a "basic" implementation of an infinite procedurally generated world with support for world editing based on marching cubes.
 
 ## What is marching cubes?
@@ -84,6 +86,7 @@ Below is a list of optimizations I would have liked to implement but didn't get 
 - Chunk Generation Queue: Would reduce hitching while moving by queueing chunks to be generated and generating them over time instead of blocking the main thread.
 - Pre-emptive chunk queue: Would generate chunks just outside of the players render distance in the background so they're ready for when we move (This would average some of the movement time and reduce hitching while not exploring).
 - Better Edit Map: Investigate storing edits as a spatial mapping instead of recording them individually.
+* Deferred meshing: Prioritize meshing in front of the player, and leave chunks behind the player to the background.
 
 ## Features
 
