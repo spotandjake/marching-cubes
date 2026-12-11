@@ -14,6 +14,7 @@ export default class DebugMenu extends GUI {
     // Editing
     hitSphere: false,
     editRadius: 1,
+    editStrength: 1,
   };
 
   /** Construct a new instance of the debug menu. */
@@ -28,6 +29,7 @@ export default class DebugMenu extends GUI {
     // Editing
     this.add(this.state, "hitSphere");
     this.add(this.state, "editRadius", 1, 5, 0.1);
+    this.add(this.state, "editStrength", 0.1, 10, 0.1);
   }
 
   /** Whether the chunk boundaries are enabled. */
@@ -58,5 +60,10 @@ export default class DebugMenu extends GUI {
   /** The edit radius. */
   public getEditRadius(): number {
     return this.state.editRadius;
+  }
+
+  /** The edit strength. */
+  public getEditStrength(): number {
+    return this.state.editStrength;
   }
 }

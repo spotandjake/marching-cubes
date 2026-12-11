@@ -302,49 +302,18 @@ export default class Chunk extends THREE.Object3D {
   }
 
   // Density API - Public
-  /** Gets the density at a local sample position. */
-  public getDensity(localX: number, localY: number, localZ: number): number {
-    if (
-      localX < 0 ||
-      localX >= this.sampleSize ||
-      localY < 0 ||
-      localY >= this.sampleSize ||
-      localZ < 0 ||
-      localZ >= this.sampleSize
-    ) {
-      throw new RangeError("Local density position is outside the chunk.");
-    }
-
-    const index =
-      localX * this.sampleSize * this.sampleSize +
-      localY * this.sampleSize +
-      localZ;
-    return this.data[index];
-  }
-
   /** Sets the density at a local sample position. */
   public editDensity(
     localX: number,
     localY: number,
     localZ: number,
-    density: number,
+    change: number,
   ): void {
-    if (
-      localX < 0 ||
-      localX >= this.sampleSize ||
-      localY < 0 ||
-      localY >= this.sampleSize ||
-      localZ < 0 ||
-      localZ >= this.sampleSize
-    ) {
-      throw new RangeError("Local density position is outside the chunk.");
-    }
-
     const index =
       localX * this.sampleSize * this.sampleSize +
       localY * this.sampleSize +
       localZ;
-    this.data[index] = density;
+    this.data[index] += change;
 
     // Mark the chunk as dirty since the density data has changed.
     this.isDirty = true;

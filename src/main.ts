@@ -63,6 +63,8 @@ const debugHitSphere = new THREE.Mesh(
 debugHitSphere.visible = false;
 scene.add(debugHitSphere);
 
+let mouseDownEvent: MouseEvent | null = null;
+
 // Main animation loop
 const clock = new THREE.Timer();
 const animate = (time: number) => {
@@ -87,6 +89,36 @@ const animate = (time: number) => {
   }
   world.setDebugIsolevel(debugMenu.getIsolevel());
 
+  // Editing the world
+  if (mouseDownEvent !== null && mouseDownEvent !== undefined && (mouseDownEvent.button == 0 || mouseDownEvent.button == 2)) {
+    debugHitSphere.visible = false;
+    // Determine operation
+    let isAdding: boolean;
+    if (mouseDownEvent.button === 0) isAdding = true;
+    else if (mouseDownEvent.button === 2) isAdding = false;
+    else return;
+    // Cast a ray from the camera to the mouse position and find the intersection with the world
+    const raycaster = new THREE.Raycaster();
+    if (controls.isLocked) {
+      raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+    } else {
+      const rect = renderer.domElement.getBoundingClientRect();
+      const pointer = new THREE.Vector2(
+        ((mouseDownEvent.clientX - rect.left) / rect.width) * 2 - 1,
+        -((mouseDownEvent.clientY - rect.top) / rect.height) * 2 + 1,
+      );
+      raycaster.setFromCamera(pointer, camera);
+    }
+    const hits = raycaster.intersectObject(world, true);
+    // If we didn't hit anything, then we don't need to do anything.
+    if (hits.length <= 0) return;
+    const hitPosition = hits[0].point;
+    debugHitSphere.position.copy(hitPosition);
+    debugHitSphere.visible = debugMenu.getHitSphereEnabled();
+    // Edit the world
+    world.editWorld(hitPosition, debugMenu.getEditStrength() * (isAdding ? 1 : -1), debugMenu.getEditRadius());
+  }
+
   // Render the scene
   renderer.render(scene, camera);
 
@@ -96,32 +128,13 @@ renderer.setAnimationLoop(animate);
 
 // Hooks for world editing events
 renderer.domElement.addEventListener("mousedown", (event) => {
-  debugHitSphere.visible = false;
-  // Determine operation
-  let isAdding: boolean;
-  if (event.button === 0) isAdding = true;
-  else if (event.button === 2) isAdding = false;
-  else return;
-  // Cast a ray from the camera to the mouse position and find the intersection with the world
-  const raycaster = new THREE.Raycaster();
-  if (controls.isLocked) {
-    raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
-  } else {
-    const rect = renderer.domElement.getBoundingClientRect();
-    const pointer = new THREE.Vector2(
-      ((event.clientX - rect.left) / rect.width) * 2 - 1,
-      -((event.clientY - rect.top) / rect.height) * 2 + 1,
-    );
-    raycaster.setFromCamera(pointer, camera);
-  }
-  const hits = raycaster.intersectObject(world, true);
-  // If we didn't hit anything, then we don't need to do anything.
-  if (hits.length <= 0) return;
-  const hitPosition = hits[0].point;
-  debugHitSphere.position.copy(hitPosition);
-  debugHitSphere.visible = debugMenu.getHitSphereEnabled();
-  // Edit the world
-  world.editWorld(hitPosition, isAdding, debugMenu.getEditRadius());
+  mouseDownEvent = event;
+});
+renderer.domElement.addEventListener("mouseup", () => {
+  mouseDownEvent = null;
+});
+renderer.domElement.addEventListener("mouseleave", () => {
+  mouseDownEvent = null;
 });
 
 // Hooks for window resize events

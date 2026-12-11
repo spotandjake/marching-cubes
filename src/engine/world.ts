@@ -49,11 +49,14 @@ export default class World extends THREE.Object3D {
   /** The chunks surrounding the player. */
   private surroundingChunks: Map<ChunkKey, Chunk> = new Map();
   /**
-   * Edit map for the world. 
-   * 
+   * Edit map for the world.
+   *
    * NOTE: This is insanely inefficient and it would be best if it were replaced with a more efficient data structure.
    */
-  private editMap: Map<ChunkKey, { x: number; y: number; z: number, density: number }[]> = new Map();
+  private editMap: Map<
+    ChunkKey,
+    { x: number; y: number; z: number; density: number }[]
+  > = new Map();
   /** Debug: Weather to render chunk boundaries. */
   private DebugRenderChunkBoundaries: boolean = false;
   /** Debug: Whether to render the point cloud. */
@@ -210,22 +213,79 @@ export default class World extends THREE.Object3D {
     this.DebugIsolevel = isolevel;
   }
 
+  // Edit API - Internal
+  private editWorldData(position: Vector3, density: number): void {
+    // Get the chunk coordinates for the position we are editing.
+    const mainCoord = World.getChunkPositionFromWorldPosition(
+      position,
+      this.chunkSize,
+    );
+    // Iterate over the 8 surrounding chunks and edit the density for each chunk that contains the position we are editing.
+    for (let dx = -1; dx <= 0; dx++) {
+      for (let dy = -1; dy <= 0; dy++) {
+        for (let dz = -1; dz <= 0; dz++) {
+          // Compute the chunk coordinates for the current offset
+          const chunkCoords = new Vector3(
+            mainCoord.x + dx,
+            mainCoord.y + dy,
+            mainCoord.z + dz,
+          );
+          // Compute the local coordinates within the chunk for the position we are editing.
+          const x = position.x - chunkCoords.x * this.chunkSize;
+          const y = position.y - chunkCoords.y * this.chunkSize;
+          const z = position.z - chunkCoords.z * this.chunkSize;
+          // Check if the local coordinates are within the bounds of the chunk, if not then we skip this chunk.
+          if (
+            x < 0 ||
+            x > this.chunkSize ||
+            y < 0 ||
+            y > this.chunkSize ||
+            z < 0 ||
+            z > this.chunkSize
+          )
+            continue;
+
+          // Get the chunk key for the current chunk coordinates and get the chunk from the surroundingChunks map.
+          const key = convertVectorToKey(chunkCoords);
+          const chunk = this.surroundingChunks.get(key);
+          // NOTE: This chunk should always exist because the player edit's the world
+          if (chunk) chunk.editDensity(x, y, z, density);
+          // Save the edit to the editMap so that it can be replayed to the chunk when it is generated in the future.
+          const edits = this.editMap.get(key) ?? [];
+          edits.push({ x, y, z, density });
+          this.editMap.set(key, edits);
+        }
+      }
+    }
+
+    this.worldDirty = true;
+  }
+
   // Edit API - Public
   /**
    * Edits the world by adding or removing geometry around the specified position.
    *
    * @param position The world position to edit.
-   * @param add `true` if we are adding material, `false` if we are removing material.
+   * @param strength How strong the edit should be. A positive value will add geometry, while a negative value will remove geometry.
    * @param radius The radius around the position to edit.
    */
-  public editWorld(position: Vector3, add: boolean, radius: number): void {
+  public editWorld(position: Vector3, strength: number, radius: number): void {
     /*
      * This function is a lot messier then I would like however editing the world is a very complex operation.
      *
      * In theory making an edit is as simple as casting a ray, determining the center of the edit operation and then
      * iterating over all the points within the edit radius and modifying the density.
+     *
+     * However because the world is broken into chunks it means that these edits can take place across multiple chunks and we need to 
+     * determine which chunk contains the point we are editing and then convert the world coordinates to local chunk coordinates.
      * 
-     * However because the world is broken into chunks it means that these edits can take place across multiple chunks and we need to determine which chunk contains the point we are editing and then convert the world coordinates to local chunk coordinates.
+     * Sometimes this can actually happen across multiple chunks because the edit radius can be larger than the chunk size or the edit 
+     * can be near an edge. This means that we need to iterate over all the chunks that are within the edit radius and apply 
+     * the edit to each chunk.
+     * 
+     * We then use `editWorldData` to apply the edit, which also isn't easy because across chunk boundaries we need to apply the edit to 
+     * multiple chunks and we need to keep track of the edits so that when a chunk is generated in the future we can apply 
+     * the edits to it.
      */
     // Determine the center of the edit operation and the bounds of the edit area.
     const center = new Vector3(
@@ -255,73 +315,7 @@ export default class World extends THREE.Object3D {
           // Skip points that are outside the edit radius.
           if (dx * dx + dy * dy + dz * dz > radiusSquared) continue;
 
-          // Determine which chunks contain the current point and edit the density of those chunks
-          const containingChunks: Array<{
-            key: ChunkKey;
-            chunk: Chunk;
-            localX: number;
-            localY: number;
-            localZ: number;
-          }> = [];
-          const firstChunkX = Math.floor(worldX / this.chunkSize);
-          const firstChunkY = Math.floor(worldY / this.chunkSize);
-          const firstChunkZ = Math.floor(worldZ / this.chunkSize);
-          for (let chunkX = firstChunkX - 1; chunkX <= firstChunkX; chunkX++) {
-            for (
-              let chunkY = firstChunkY - 1;
-              chunkY <= firstChunkY;
-              chunkY++
-            ) {
-              for (
-                let chunkZ = firstChunkZ - 1;
-                chunkZ <= firstChunkZ;
-                chunkZ++
-              ) {
-                const key = `${chunkX},${chunkY},${chunkZ}`;
-                const chunk = this.surroundingChunks.get(key);
-                if (!chunk) continue;
-                const localX = worldX - chunk.position.x;
-                const localY = worldY - chunk.position.y;
-                const localZ = worldZ - chunk.position.z;
-                if (
-                  localX >= 0 &&
-                  localX <= this.chunkSize &&
-                  localY >= 0 &&
-                  localY <= this.chunkSize &&
-                  localZ >= 0 &&
-                  localZ <= this.chunkSize
-                ) {
-                  containingChunks.push({ key, chunk, localX, localY, localZ });
-                }
-              }
-            }
-          }
-          // If no chunks contain the current point, then we don't need to do anything.
-          if (containingChunks.length === 0) continue;
-          // If we have chunks that contain the current point, then we need to edit the density of those chunks. We will use the first chunk's density as the base density and add or subtract from it based on whether we are adding or removing material.
-          const first = containingChunks[0];
-          const densityChange = add ? 1 : -1;
-          const editedDensity =
-            first.chunk.getDensity(first.localX, first.localY, first.localZ) +
-            densityChange;
-          for (const entry of containingChunks) {
-            entry.chunk.editDensity(
-              entry.localX,
-              entry.localY,
-              entry.localZ,
-              editedDensity,
-            );
-            // TODO: This is awful
-            this.editMap.set(entry.key, [
-              ...(this.editMap.get(entry.key) ?? []),
-              {
-                x: entry.localX,
-                y: entry.localY,
-                z: entry.localZ,
-                density: editedDensity,
-              },
-            ]);
-          }
+          this.editWorldData(new Vector3(worldX, worldY, worldZ), strength);
         }
       }
     }
